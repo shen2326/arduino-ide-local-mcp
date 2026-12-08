@@ -8,7 +8,9 @@ import subprocess
 import tempfile
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+
+from serial_session import exchange
 
 import anyio
 from mcp.server.mcpserver import MCPServer
@@ -30,8 +32,8 @@ SketchPath = Annotated[str, Field(description='Absolute path to the sketch folde
 Port = Annotated[str, Field(description='Local serial port from arduino_detect_boards, e.g. COM3', min_length=1, max_length=240)]
 
 mcp = MCPServer(
-    'arduino-local', title='Arduino IDE 本地连接', version='0.1.0', log_level='WARNING',
-    instructions='Only build trusted sketches. Ask the user before uploading or opening a serial monitor; opening a port can reset some boards. Never infer the target board or port when unsure.',
+    'arduino-local', title='Arduino IDE 本地连接', version='0.2.0', log_level='WARNING',
+    instructions='Only build trusted sketches. Ask the user before uploading, sending serial commands or opening a serial monitor; opening a port can reset some boards. Never infer the target board or port when unsure.',
 )
 operations = anyio.Lock()
 
@@ -220,7 +222,8 @@ async def arduino_status() -> dict[str, Any]:
     cli, config = cli_paths()
     data = await json_cli('version')
     return {'version': data.get('VersionString'), 'cli': str(cli), 'ide_config': str(config) if config else None,
-            'allowed_sketch_roots': [str(p) for p in roots()], 'upload_enabled': upload_enabled()}
+            'allowed_sketch_roots': [str(p) for p in roots()], 'upload_enabled': upload_enabled(),
+            'serial_write_enabled': serial_write_enabled()}
 
 
 @mcp.tool(annotations=READ, structured_output=True)
@@ -305,6 +308,34 @@ async def arduino_serial_read(port: Port, baud: Annotated[int, Field(ge=300, le=
     async with operations:
         await require_serial(port)
         return await anyio.to_thread.run_sync(sample_serial, port, baud, seconds)
+
+
+def serial_write_enabled() -> bool:
+    return os.getenv('ARDUINO_MCP_ALLOW_SERIAL_WRITE') == '1'
+
+
+@mcp.tool(annotations=HARDWARE, structured_output=True)
+async def arduino_serial_exchange(
+    port: Port,
+    command: Annotated[str, Field(min_length=1, max_length=4096)],
+    baud: Annotated[int, Field(ge=300, le=2000000)] = 115200,
+    newline: Literal['none', 'lf', 'cr', 'crlf'] = 'none',
+    settle_seconds: Annotated[float, Field(ge=0, le=10)] = 2,
+    seconds: Annotated[int, Field(ge=1, le=20)] = 5,
+) -> dict[str, Any]:
+    """Open a local port, wait for possible reset, send one explicit UTF-8 command, and read feedback. Ask first. Never retries a command automatically."""
+    if not serial_write_enabled():
+        raise ToolError('串口写入默认关闭。请手动设置 ARDUINO_MCP_ALLOW_SERIAL_WRITE=1 并重启 Codex。')
+    if len(command.encode('utf-8')) + len({'none': '', 'lf': '\n', 'cr': '\r', 'crlf': '\r\n'}[newline]) > 4096:
+        raise ToolError('串口指令最多 4096 字节（包含结尾符）。')
+    port = validate_port(port)
+    async with operations:
+        await require_serial(port)
+        try:
+            result = await anyio.to_thread.run_sync(exchange, port, baud, command, newline, settle_seconds, seconds)
+        except (OSError, ValueError) as exc:
+            raise ToolError(f'串口交互失败：{exc}。请检查端口连接、占用及权限。指令可能已部分或全部发送；不会自动重试。') from exc
+    return {'port': port, 'baud': baud, **result}
 
 
 if __name__ == '__main__':

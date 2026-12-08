@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.0 — Serial exchange
+
+- Add opt-in `arduino_serial_exchange` for UTF-8 commands, configurable line endings, reset settle time and bounded feedback.
+- Serialize exchanges with existing hardware operations and release the port after each request; never auto-retry commands.
+- Keep existing tools and upload restrictions unchanged.
+- Add hardware-free regression tests and bilingual upgrade instructions.
+
+Physical serial exchange on Windows still requires verification.
+
 ## v0.1.0 — Preview
 
 - First public release of Arduino IDE Local MCP, a local stdio server focused on Codex and Arduino IDE 2 on Windows.

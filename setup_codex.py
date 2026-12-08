@@ -21,11 +21,13 @@ def config_block() -> str:
         'startup_timeout_sec = 20', 'tool_timeout_sec = 370', '',
         '[mcp_servers.arduino_local.env]', f'ARDUINO_CLI_PATH = {q(cli)}',
         'ARDUINO_MCP_ALLOW_UPLOAD = "0"',
+        'ARDUINO_MCP_ALLOW_SERIAL_WRITE = "0"',
     ]
     if ide_config:
         lines.append(f'ARDUINO_CLI_CONFIG = {q(ide_config)}')
     lines += ['', '[mcp_servers.arduino_local.tools.arduino_upload]', 'approval_mode = "prompt"',
-              '', '[mcp_servers.arduino_local.tools.arduino_serial_read]', 'approval_mode = "prompt"']
+              '', '[mcp_servers.arduino_local.tools.arduino_serial_read]', 'approval_mode = "prompt"',
+              '', '[mcp_servers.arduino_local.tools.arduino_serial_exchange]', 'approval_mode = "prompt"']
     return '\n'.join(lines) + '\n'
 
 

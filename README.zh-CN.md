@@ -2,7 +2,7 @@
 
 [English](README.md) · [版本记录](CHANGELOG.md)
 
-让 Windows 上的 Codex 复用 **Arduino IDE 2** 已有的工具链：检测开发板和 COM 口、在临时目录编译 `.ino` 草图、短时读取串口日志。**默认不烧录。**
+让 Windows 上的 Codex 复用 **Arduino IDE 2** 已有的工具链：检测开发板和 COM 口、在临时目录编译 `.ino` 草图、短时读取串口日志，并可选启用串口双向交互。**默认不烧录。**
 
 这是独立项目，不是 Arduino 官方产品、IDE 菜单插件或 Arduino Cloud MCP。它通过标准输入输出（stdio）和 Codex 通信，不开启 HTTP 服务，不需要 API Key，也无需打开 Arduino IDE。
 
@@ -58,10 +58,13 @@ $env:ARDUINO_CLI_CONFIG = 'C:\path\to\arduino-cli.yaml'
 | `arduino_compile` | 在临时目录编译，不烧录、不覆盖草图 |
 | `arduino_upload` | 默认关闭；启用后编译并烧录到明确指定的板型和本机串口 |
 | `arduino_serial_read` | 读取 3–20 秒串口输出，不向串口发送命令 |
+| `arduino_serial_exchange` | 发送一条明确指令并读取反馈，默认关闭 |
 
 ## 硬件操作和注意事项
 
 - 只有确实要烧录时，才在 Codex 配置的 `[mcp_servers.arduino_local.env]` 把 `ARDUINO_MCP_ALLOW_UPLOAD` 改为 `"1"`，并重启 Codex。烧录会替换板上程序，请先核对板型和 COM 口。生成的 Codex 配置要求对烧录和读串口弹出审批提示。
+- 已安装用户先在仓库目录执行 `git pull`，再使用原虚拟环境重新安装 requirements.txt。串口写入需单独设置 `ARDUINO_MCP_ALLOW_SERIAL_WRITE = "1"`，并添加 `[mcp_servers.arduino_local.tools.arduino_serial_exchange]` 配置段及 `approval_mode = "prompt"`，然后重启 Codex。
+- 例如固件确实支持时，可指定 COM3、9600 波特率、指令 T、不附加换行。默认等待复位 2 秒，只发送一次，读取有限反馈后释放串口。无响应不代表执行成功，失败后不得盲目重发。若其他程序占用串口，请先关闭其串口连接。
 - 读串口前先关闭 Arduino IDE 中占用同一端口的监视器。部分板子打开串口时可能复位，即使没有发送数据。
 - 只编译信任的草图和开发板包：构建钩子可以执行本地程序。MCP 不提供安装板包的工具，但草图的 `default_profile` 仍可能让底层 CLI 下载依赖。不要把它当作完全离线工具。参见 [Arduino 草图配置文档](https://docs.arduino.cc/arduino-cli/sketch-project-file)。
 
@@ -73,7 +76,7 @@ $env:ARDUINO_CLI_CONFIG = 'C:\path\to\arduino-cli.yaml'
 .\.venv\Scripts\python.exe -X utf8 smoke_test.py
 ```
 
-测试会进行真实 MCP 握手、查询 CLI 和板包、枚举端口、编译 UNO 示例，并确认默认烧录被拒绝。已验证环境：Windows、Arduino CLI **1.6.0**、Arduino AVR Boards **1.8.8**、目标板型 `arduino:avr:uno`。**未实测真板烧录、真板串口读取或 macOS/Linux。**
+测试会进行真实 MCP 握手、查询 CLI 和板包、枚举端口、编译 UNO 示例，并确认默认烧录被拒绝。已验证环境：Windows、Arduino CLI **1.6.0**、Arduino AVR Boards **1.8.8**、目标板型 `arduino:avr:uno`。**未实测真板烧录、真板串口读取或 macOS/Linux。** v0.2.0 双向串口交互已通过单元测试，尚未进行 Windows 真板交互验证。
 
 以下单元测试不需要 CLI 或开发板，覆盖烧录权限、板型检查和草图目录限制：
 

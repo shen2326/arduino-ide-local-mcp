@@ -15,14 +15,14 @@ SKETCH = HERE / 'examples' / 'McpBlink' / 'McpBlink.ino'
 
 async def main() -> None:
     settings = StdioServerParameters(command=sys.executable, args=['-X', 'utf8', str(HERE / 'server.py')],
-                                     env={**os.environ, 'ARDUINO_MCP_ALLOW_UPLOAD': '0'}, cwd=HERE)
+                                     env={**os.environ, 'ARDUINO_MCP_ALLOW_UPLOAD': '0', 'ARDUINO_MCP_ALLOW_SERIAL_WRITE': '0'}, cwd=HERE)
     async with stdio_client(settings) as (read, write):
         async with ClientSession(read, write) as session:
             init = await asyncio.wait_for(session.initialize(), timeout=20)
             print(f'MCP handshake: {init.server_info.name}, protocol {init.protocol_version}')
             tools = {item.name for item in (await asyncio.wait_for(session.list_tools(), timeout=20)).tools}
             assert tools == {'arduino_status', 'arduino_detect_boards', 'arduino_installed_cores',
-                             'arduino_compile', 'arduino_upload', 'arduino_serial_read'}, tools
+                             'arduino_compile', 'arduino_upload', 'arduino_serial_read', 'arduino_serial_exchange'}, tools
             print(f'Tool discovery: {len(tools)} tools')
 
             async def call(name, args=None, fail=False):
@@ -32,7 +32,7 @@ async def main() -> None:
                 return result.structured_content if not fail else result.content[0].text
 
             status = await call('arduino_status')
-            assert status['version'] and not status['upload_enabled'], status
+            assert status['version'] and not status['upload_enabled'] and not status['serial_write_enabled'], status
             print(f"CLI: {status['version']}; IDE configuration: {status['ide_config']}")
             cores = await call('arduino_installed_cores')
             print(f"Installed cores: {cores['cores']}")
@@ -49,6 +49,7 @@ async def main() -> None:
             assert '无法找到草图' in await call('arduino_compile', {**args, 'sketch_path': str(SKETCH.with_name('Missing.ino'))}, fail=True)
             assert '烧录默认关闭' in await call('arduino_upload', {**args, 'port': 'COM1'}, fail=True)
             assert '仅支持本机串口' in await call('arduino_serial_read', {'port': '192.0.2.1'}, fail=True)
+            assert '串口写入默认关闭' in await call('arduino_serial_exchange', {'port': 'COM1', 'command': 'T'}, fail=True)
             print('Validation: invalid FQBN, missing sketch, upload off, and network port rejected')
 
 

@@ -107,3 +107,20 @@ class SketchPathTests(unittest.TestCase):
             with patch.object(server, 'roots', return_value=(allowed,)):
                 with self.assertRaises(ToolError):
                     server.sketch_dir(str(outside_sketch))
+
+class SerialExchangeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_disabled_does_not_touch_hardware(self):
+        with patch.dict(os.environ, {'ARDUINO_MCP_ALLOW_SERIAL_WRITE': '0'}):
+            with patch.object(server, 'require_serial', new_callable=AsyncMock) as detect:
+                with self.assertRaises(ToolError):
+                    await server.arduino_serial_exchange(PORT, 'T')
+                detect.assert_not_awaited()
+
+    async def test_enabled_passes_explicit_arguments(self):
+        with patch.dict(os.environ, {'ARDUINO_MCP_ALLOW_SERIAL_WRITE': '1'}):
+            with patch.object(server, 'require_serial', new_callable=AsyncMock) as detect:
+                with patch.object(server, 'exchange', return_value={'text': 'ok', 'bytes_sent': 1}) as send:
+                    result = await server.arduino_serial_exchange(PORT, 'T', 9600, 'none', 0, 1)
+                detect.assert_awaited_once_with(PORT)
+                send.assert_called_once_with(PORT, 9600, 'T', 'none', 0, 1)
+                self.assertEqual(result['text'], 'ok')
